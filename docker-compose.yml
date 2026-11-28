@@ -1,0 +1,62 @@
+services:
+  app:
+    build: .
+    restart: unless-stopped
+    environment:
+      APP_ADDR: ":8080"
+      APP_ENV: production
+      COOKIE_SECURE: "true"
+      DATABASE_DSN: "iss:${MYSQL_PASSWORD}@tcp(mysql:3306)/iss?parseTime=true&charset=utf8mb4&collation=utf8mb4_unicode_ci"
+      DATA_ENCRYPTION_KEY: "${DATA_ENCRYPTION_KEY:?Set DATA_ENCRYPTION_KEY in .env}"
+      SESSION_KEY: "${SESSION_KEY:?Set SESSION_KEY in .env}"
+      COLLECT_INTERVAL: "${COLLECT_INTERVAL:-2s}"
+      ISS_API_URL: "${ISS_API_URL:-https://api.wheretheiss.at/v1/satellites/25544}"
+    depends_on:
+      mysql:
+        condition: service_healthy
+    networks: [backend]
+
+  mysql:
+    image: mysql:8.4
+    restart: unless-stopped
+    environment:
+      MYSQL_DATABASE: iss
+      MYSQL_USER: iss
+      MYSQL_PASSWORD: "${MYSQL_PASSWORD:?Set MYSQL_PASSWORD in .env}"
+      MYSQL_ROOT_PASSWORD: "${MYSQL_ROOT_PASSWORD:?Set MYSQL_ROOT_PASSWORD in .env}"
+    command: ["--character-set-server=utf8mb4", "--collation-server=utf8mb4_unicode_ci"]
+    volumes:
+      - mysql-data:/var/lib/mysql
+      - ./migrations:/docker-entrypoint-initdb.d:ro
+    healthcheck:
+      test: ["CMD-SHELL", 'mysqladmin ping -h localhost -u root -p"$${MYSQL_ROOT_PASSWORD}" --silent']
+      interval: 5s
+      timeout: 5s
+      retries: 20
+      start_period: 20s
+    networks: [backend]
+
+  caddy:
+    image: caddy:2-alpine
+    restart: unless-stopped
+    depends_on: [app]
+    environment:
+      DOMAIN: "${DOMAIN:-localhost}"
+    ports:
+      - "80:80"
+      - "443:443"
+      - "443:443/udp"
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy-data:/data
+      - caddy-config:/config
+    networks: [backend]
+
+volumes:
+  mysql-data:
+  caddy-data:
+  caddy-config:
+
+networks:
+  backend:
+    driver: bridge
