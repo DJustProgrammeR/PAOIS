@@ -1,0 +1,359 @@
+- go
+	 -  utils
+		 -  [ ] go tool trace
+			 -  allows tracking of usage of
+				 -  goroutines
+				 -  threads
+				 -  proc
+				 -  heap
+	 -  управление памятью
+		 -  представление данных - https://habr.com/ru/companies/vk/articles/776766/?code=2c5795310824894a88d680ee50a81d88&state=6rEe58u6uwpuzS8HvWgEACWq&hl=ru
+			 -  для двубайтовых числовых переменных хранится в little-endian(от младшего байта к старшему)
+			 -  есть ряд классов-размеров, в которые укладываются переменные, берется больше или равный объекту, а излишки - мусор. Поэтому в идеале размер объектов нужно подгонять под класс-размер, чтобы эффективно использовать память
+			 -  из-за компоновки небольших объектов в слоты классов-размеров, которые могут вместить несколько таких объектов, лучше сортировать поля по размеру - от наименьшего к наибольшему или наоборот
+				 -  [ ] объекты какого размера компонуются, а какого уже нет?
+			 -  [ ] как залезть в код рантайма?
+				 -  посмотреть на append, interface, map и т.п.
+			 -  типы
+				 -  указатель
+					 -  в 16-ти ричном формате выводится
+					 -  занимает 4 байта
+				 -  интерфейс
+					 -  указатель на тип unsafe.Pointer на интерфейс itab
+					 -  указатель на значение  unsafe.Pointer
+					 -  if interface is typed (var ss \*Somestruct = nil var i any = ss) than it's not nil
+				 -  слайс
+					 -  указатель на выделенную память unsafe.Pointer
+					 -  len int
+					 -  cap int
+				 -  array
+				 -  channel
+				 -  func
+				 -  struct
+				 -  map - https://victoriametrics.com/blog/go-swiss-table-map/
+					 -  dynamically allocating swiss tables
+						 -  allows for more efficient key-search due to comparing parts of the hash to find the right block of values - 8 per one operation
+						 -  allows more efficient memory usage
+						 -  allows for more smooth memory usage rising that bucket-based map
+					 -  structure
+						 -  map
+							 -  directory
+								 -  wtf
+									 -  list of tables
+									 -  when one table reaches 7/8 of slots - it's split in two
+									 -  leftmost bits of H1 selects a table from the list
+								 -  table
+									 -  wtf
+										 -  this is SwissTable
+											 -  group is chosen by the rightmost bits of H1 hash - 
+												 -  for 2 groups that's one bit
+												 -  for 4 groups that's two bits
+												 -  so on
+												 -  so only 7 rightmost bits used
+										 -  growth
+											 -  when one grop is not enough - it's splitted into two groups under management of newly created table
+												 -  why distributed?
+													 -  it has the rule - value goes to  group with the number equal to H1%number_of_groups
+												 -  everytime x2 groups and rehashing keys
+											 -  always contains power of two number of groups
+												 -  maximum is 128 groups - 1024 key-value slots
+											 -  if one group is full - then key is searched in next group by the triangular probe sequence
+												 -  +1 then +2 then +3 and in the end - through all groups
+											 -  has threshold of "load = (live entries + deleted slots) / table slots" used slots
+									 -  group
+										 -  8 key-values
+										 -  8 control bytes
+											 -  each is for responsible key value
+											 -  one bit is for status
+												 -  1 - empty/deleted
+												 -  0 - contains value
+											 -  7 bits used to store H2 part of 64 bit hash
+												 -  it's used to determin whether it's the searched key or not
+										 -  compiler creates unique struct for group matching key and value types
+					 -  main restrictions/limits
+						 -  fast small-step dynamic memory alloc
+						 -  randomised iterations
+						 -  during iteration
+							 -  if value deleted - shouldn't be showed when iteration gets to it
+							 -  if value updated- new value should be showed when iteration gets to it
+							 -  if key-value added  - may be or may not be shown
+		 -  хранение данных - https://medium.com/eureka-engineering/understanding-allocations-in-go-stack-heap-memory-9a2631b5035d
+			 -  stack
+				 -  тут хранятся вызовы функций
+					 -  and local variables that
+						 -  are proven to not be referenced after function call ended
+							 -  that's escape analysis
+								 -  usually allocs if pointer on variable returned from funccall
+								 -  usually leaves pointer on stack if it's passed to funccall afterwards, so it doesn't leave the funccall it was created at
+						 -  small enough to be stored on stack
+				 -  default unix size - 8MB per OS thread
+				 -  each goroutine stack starts by default from 2KB
+					 -  it's dynamically resized - copied to a new area of contiguous memory
+					 -  it's allocated on OS 
+					 -  heap
+			 -  heap
+				 -  heap alloc is much pricey than stack alloc due to calling many runtime functions to achieve that
+				 -  manages unsafe.Pointer memory
+				 -  shared by goroutines
+				 -  heap allocation can be seen by allocs/op metric in profiling
+		 -  memory leaks - https://habr.com/ru/articles/724402/
+			 -  goroutine leakage = when process continues to read in loop from unclosed chan - gorutine stucks and can't be finished - it's not reused
+				 -  good practice - close everything that's closable as soon as it's possible
+					 -  to return connection to http client
+				 -  trace by
+					 -  runtime.gopark in pprof
+					 -  runtime.MemStats or newer runtime/metrics
+						 -  [ ] https://www.datadoghq.com/blog/go-memory-metrics/
+						 -  how many heap memory alloced
+							 -  how many go-memory-spans(объекты с классами-размеров) there is and how many is in active usage
+			 -  connection leakage
+				 -  trace by
+					 -  growing ls -la proc/{pid}/fd
+						 -  each connection(socket) in unix described as file
+					 -  runtime.MemStats or newer runtime/metrics
+						 -  [ ] https://www.datadoghq.com/blog/go-memory-metrics/
+						 -  how many heap memory alloced
+							 -  how many go-memory-spans(объекты с классами-размеров) there is and how many is in active usage
+			 -  when global variables memroy keeps growing and it's not cleared 
+				 -  trace by
+					 -  pprof and memory usage of funcs
+					 -  runtime.MemStats or newer runtime/metrics
+						 -  [ ] https://www.datadoghq.com/blog/go-memory-metrics/
+						 -  how many heap memory alloced
+							 -  how many go-memory-spans(объекты с классами-размеров) there is and how many is in active usage
+		 - goroutine leaks
+			 - [ ] experemental goleak profiler - https://go.dev/blog/goroutine-leak-profiles
+		 -   runtime.MemStats or newer runtime/metrics
+			 -  [ ] https://www.datadoghq.com/blog/go-memory-metrics/
+			 -  wtf
+				 -  usage of virtual memory managed by golang
+			 -  mem usage
+				 -  go - good for runtime/metrics
+				 -  cgo - untrackable
+				 -  mmap - untrackable
+					 -  direct usage of virtual memory of process
+					 -  not GC clearable
+					 -  can cause uncatchable panic
+			 -  mem leaks
+				 -  heap total goes up while load is consistent - probably leak
+				 -  goroutine stacks goes up under the same load - probably a leakage
+		 -  GC - https://tip.golang.org/doc/gc-guide
+			 -  [ ] дочитать про полезные советы
+			 -  проходит алгоритмом - пометь живое(пройди по ссылкам на объекты) -> сотри
+				 -  тяжелее проходить по связанным спискам и деревьям
+			 -  использует трехцветный алгоритм маркировки со слабыми ссылками - https://habr.com/ru/companies/timeweb/articles/989782/
+				 -  [ ] первый stw - процесс приостанавливается, чтобы все процессоры могли прийти в safe point?
+					 -  останавливается выполнение user G
+					 -  всe P достигают safe point - point where their M and G work can be suspended
+					 -  включается write barrier
+						 -  хранит все изменения ссылок, чтобы если маркировка их пропустит - корректно удалить только те ссылки, которые нужны
+					 -  подгатавливаются root объекты, c которых пойдет маркировка
+				 -  горутины GC выполняются конкурентно, макрируя память
+					 -  marking reachable
+					 -  user G continues
+					 -  write barrier checks for pointer changes
+					 -  GC workers work concurrently
+				 -  вторая stw процесс приостанавливается, чтобы GC закончил стадию маркировки
+					 -  user Gs stops
+					 -  stop remaining marking work
+						 -  check write barrier
+						 -  check remaining objs and buffers
+						 -  check that marking fase is finished
+					 -  disable write barrier
+					 -  switch GC and heap to the sweep
+				 -  очистка - процесс возобнавляется, а память очищается на фоне
+					 -  user Gs continues
+					 -  GC frees memory
+					 -  sweep works at background
+			 -  частота проходов может меняться
+				 -  так как за условное время t мы генерим N байт объектов, которые можно удалить(типичная работа приложения), при этом некоторое около-константное M памяти остается, а GC изучает только M - чем реже будем проходить, тем меньше на GC будет ресурсов, но тем больше будем накапливать t\*N
+					 -  это соотнощение регулируется GOGC  - чем больше, тем больше памяти и меньше процессора используем - чем меньше, то наоборот
+					 -  GOMEMLIMIT - общий лимит использования памяти, за непревышением которого следит GC
+						 -  если лимит будет пробит или память будет приближаться к этому - GC будет постоянно очищать память и выжирать все CPU  - thrashing
+						 -  однако go не дает GC выжирать все CPU, зависит от GOMAXPROCS - используется мягкий лимит - go старается лимитировать память, но если CPU жрется много, он начнет жертвовать памятью
+							 -  лимит можно изменять динамически
+		 -  go scheduler - https://habr.com/ru/companies/timeweb/articles/989782/
+			 -  компиляция
+				 -  \*.go -> \*.s (ассемблер) -> .\*o(объектные файлы) -> двочиный код
+			 -  вытеснение(repression)
+				 -  noncooperative
+					 -   G runs too long - fuck it, let other G go
+					 -  sysmon from separate M calls tgkill
+						 -  when G-running-too-long M receives it, it represses G
+				 -  cooperative
+					 -  go after 1.14 hidden runtime.Gosched in some funcs(like fmt.Prinf, fmt.Prinln и другие)
+			 -  syscall
+				 -  kinds
+					 -  Syscall
+						 -  RawSyscall + planning
+					 -  RawSyscall
+						 -  for fast operations(get pid, time, etc.)
+			 -  работа с сетью
+				 -  создание сервера и обработка запроса - это обертки над системными вызовами
+					 -  socket
+					 -  bind
+					 -  listen
+					 -  accept
+					 -  read
+					 -  write
+				 -  ввод-вывод
+					 -  блокирующий
+						 -  syscall ждет готовности данных и считывает их в регистр
+					 -  неблокирующий
+						 -  тот же syscall, но в несколько вызовов - пробовать, пока данные не готовы, а потом считать в регистр
+					 -  мультплексирование
+						 -  select ждет готовности данных
+						 -  recvfrom считывает
+				 -  netpoll
+					 -  работа
+						 -  создает epoll в kernel space(linux)
+							 -  обсуждается создание в go нескольких epoll или использование другой модели мултиплексирования
+						 -  регистрирует файловые дескрипторы(соответствуют conns)
+						 -  опрос через epoll file descriptors if they're ready for in/out
+							 -  при обращении на чтение проверяются файловые дескрипторы, если они не готовы к чтению, горутина паркуется
+						 -  cancalling registration of fd in epoll
+					 -  использование
+						 -  в сети
+						 -  для работы с файлами in/out
+					 -  вызывается, когда поток ищет готовую горутину(schedule()) и в локальной и глобальной очереди нет горутин
+					 -  отслеживает до 128 файловых дескрипторов
+						 -  [ ] отсюда требование закрывать файлы и соединения 
+			 -  GMP
+				 -  funcs
+					 -  newproc
+						 -  create new goroutine
+						 -  place on local queue of called P
+							 -  tries place to runnext slot
+								 -  if taken, then bumps G from there to the runq and takes runnext
+								 -  if runq is full then runnext G and half of runq(128) Gs goes to the global queue
+						 -  find new P1 to execute new G by futex
+					 -  futex
+						 -  finding idle P
+						 -  create or wake M
+							 -  probably from sleeping or spinning state
+					 -  schedule
+						 -  runs on thread after init
+						 -  finds G
+						 -  executes
+						 -  launches gogo
+						 -  then either
+							 -  syscall
+								 -  entersyscall
+								 -  exitsyscall
+							 -  user code
+								 -  simple goroutine
+									 -  goexit
+									 -  goexit1
+									 -  goexit2
+								 -  G1 main
+									 -  exit
+									 -  and that's it
+						 -  and schedule again
+					 -  findRunnable
+						 -  tries to take G for tracing
+						 -  tries to take GC G
+						 -  sometimes check global queue(1/61)
+						 -  checks local queue
+						 -  checks G ready to in/out в netpoll
+						 -  
+				 -  глобальное пространство
+					 -  глобальная очередь для всех непоместившихся в локальные очереди горутин
+					 -  глобальный свободный список dead горутин, которые не влезли в локальные списки своих процессов
+				 -  goroutine - user thread in user space managed by go runtime
+					 -  stores metadata
+					 -  stack(that's allocated on heap)
+					 -  program counter - number of executing function
+					 -  examples
+						 -  G0 goroutine
+							 -  executes in system stack
+								 -  [ ] so it's not dynamic?
+							 -  it's called to 
+								 -  resize some goroutine stack size
+								 -  execute garbage collection
+								 -  gopark()
+						 -  G1 of main
+						 -  G of marking
+						 -  G of sweeping
+						 -  G of freeing the memory
+					 -  conditions
+						 -  idle - new, not initialilsed
+						 -  runnable - in global or local queue ready to go
+							 -  by newproc() from dead state
+							 -  by Gosched()/preempted from running state
+							 -  by findRunnable() from waiting state
+							 -  by exitsyscall() from syscall
+						 -  running - executes now
+							 -  by execute() from running state
+							 -  by exitsyscall() from syscall state
+							 -  by garbage collection from waiting state
+						 -  syscall - running syscall, user code is in stall
+							 -  by entersyscall from running state
+						 -  waiting - not running, not in queue, not in syscall 
+							 -  probably waiting for channel
+								 -  [ ] or mutex?
+								 -  может быть припаркована на чтении из файла/fd connection, если данные еще не готовы
+							 -  by gopark of runnigng goroutine
+						 -  dead - in free goroutine list, just executed(probably initialising)
+							 -  by goexit()
+				 -  thread(Machine)
+					 -  это системный поток ОС
+					 -  stores link to 
+						 -  goroutine
+						 -  current process if M executes
+						 -  previous proces if M in syscall
+						 -  next process if M is in init state
+					 -  examples
+						 -  M0
+							 -  main thread
+							 -  stores adress of G0
+							 -  when G of main func stops(syscall, blocked) it searches for new executable G
+						 -  M of sysmon
+							 -  
+					 -  states
+						 -  running - executes runtime.* or user code
+							 -  by newm() is created
+							 -  by exitsyscall from syscall
+							 -  by startm() from sleep
+						 -  syscall - blocked on syscall
+							 -  by entersyscall()
+						 -  sleep - doesn't do anything
+							 -  by exitsyscall() from syscall
+							 -  by stopm() from running
+							 -  by stopm() from spinning
+						 -  spinning - stealing G from P
+							 -  by findRunnable() from running
+					 -  [ ] получается потоки никогда не высвобождаются?
+					 -  одни потоки могут воровать горутины у других потоков из локальных очередей
+						 -  сначала пытается найти G в локальной очереди P
+						 -  потом в глобальной очереди
+						 -  потом циклится и пытается своровать G у другого P
+							 -  только когда n threads меньше половины занятых процессов
+							 -  периодически проверяет глобальную очередь
+				 -  process(виртуальный процесс)
+					 -  имеет локальную очередь для горутин
+						 -  не нужно драться за горутины в глобальной очереди
+						 -  родственные часто взаимодействующие горутины лежат в одном месте
+						 -  stores
+							 -  runnext - prior 1 G
+							 -  runq - queue
+						 -  fixed size of 256
+					 -  имеет очередь для мертвых(завершившихся горутин)
+					 -  there is GOMAXPROCS goroutines - always
+					 -  examples
+						 -  P0
+							 -  main process
+					 -  states
+						 -  idle - no runtime.* or user code
+							 -  by created
+							 -  by sysmon from syscall
+							 -  by gc from GCStop
+						 -  running - connected to running M
+							 -  by sysmon from idle
+							 -  by ? from syscall
+							 -  by gc from GCStop?
+						 -  syscall - connected to M in syscall
+							 -  by gc from GCStop
+						 -  GCStop - connected to M that stopped the world(STW)
+							 -  by gc from anything?
+						 -  Dead - not used, waiting to be used again
+							 -  by gc from GCStop
