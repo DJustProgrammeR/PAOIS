@@ -215,7 +215,7 @@ func (a *App) collectOnce(client *http.Client) error {
 		}
 	}
 	stored := make([]any, 9)
-	stored = append(stored, ts)
+	stored[0] = ts
 	for i := range values {
 		stored[i*2+1] = rawValues[i]
 		stored[(i+1)*2] = sealed[i]
