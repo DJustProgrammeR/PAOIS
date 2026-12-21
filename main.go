@@ -277,12 +277,12 @@ func (a *App) unseal(v []byte) (float64, error) {
 
 func (a *App) handleIndex(w http.ResponseWriter, r *http.Request) {
 	if r.URL.Path != "/" {
-		http.NotFound(w, r)
+		http.Error(w, "Страница не найдена.", http.StatusNotFound)
 		return
 	}
 	data, err := webFiles.ReadFile("web/index.html")
 	if err != nil {
-		http.Error(w, "dashboard unavailable", 500)
+		http.Error(w, "Панель телеметрии недоступна.", 500)
 		return
 	}
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
@@ -301,22 +301,22 @@ func (a *App) handleRegister(w http.ResponseWriter, r *http.Request) {
 	}
 	in.Name = strings.TrimSpace(in.Name)
 	if len(in.Name) < 3 || len(in.Name) > 255 || len(in.Password) < 10 || len(in.Password) > 200 {
-		http.Error(w, "name must be 3–255 characters and password 10–200 characters", 400)
+		http.Error(w, "Имя пользователя должно содержать от 3 до 255 символов, а пароль — от 10 до 200.", 400)
 		return
 	}
 	hash, err := hashPassword(in.Password)
 	if err != nil {
-		http.Error(w, "could not secure password", 500)
+		http.Error(w, "Не удалось защитить пароль.", 500)
 		return
 	}
 	res, err := a.db.Exec("INSERT INTO User (name,password,registration_time) VALUES (?,?,UTC_TIMESTAMP())", in.Name, hash)
 	if err != nil {
-		http.Error(w, "account could not be created; the username may already be taken", 409)
+		http.Error(w, "Не удалось создать аккаунт. Возможно, это имя пользователя уже занято.", 409)
 		return
 	}
 	id, err := res.LastInsertId()
 	if err != nil {
-		http.Error(w, "account created but session could not start", 500)
+		http.Error(w, "Аккаунт создан, но начать сеанс не удалось.", 500)
 		return
 	}
 	a.newSession(w, id)
@@ -337,7 +337,7 @@ func (a *App) handleLogin(w http.ResponseWriter, r *http.Request) {
 	var encoded string
 	err := a.db.QueryRow("SELECT id,password FROM User WHERE name=?", strings.TrimSpace(in.Name)).Scan(&id, &encoded)
 	if err != nil || !verifyPassword(encoded, in.Password) {
-		http.Error(w, "invalid username or password", 401)
+		http.Error(w, "Неверное имя пользователя или пароль.", 401)
 		return
 	}
 	a.newSession(w, id)
@@ -359,7 +359,7 @@ func (a *App) handleMe(w http.ResponseWriter, r *http.Request) {
 	id, _ := a.userID(r)
 	var name string
 	if err := a.db.QueryRow("SELECT name FROM User WHERE id=?", id).Scan(&name); err != nil {
-		http.Error(w, "user not found", 404)
+		http.Error(w, "Пользователь не найден.", 404)
 		return
 	}
 	writeJSON(w, 200, map[string]string{"name": name})
@@ -373,7 +373,7 @@ func (a *App) handleMeasurements(w http.ResponseWriter, r *http.Request) {
 	if s := r.URL.Query().Get("from"); s != "" {
 		t, err := time.Parse(time.RFC3339, s)
 		if err != nil {
-			http.Error(w, "from must be RFC3339", 400)
+			http.Error(w, "Укажите время начала (from) в формате RFC 3339.", 400)
 			return
 		}
 		from = t.UTC()
@@ -381,18 +381,18 @@ func (a *App) handleMeasurements(w http.ResponseWriter, r *http.Request) {
 	if s := r.URL.Query().Get("to"); s != "" {
 		t, err := time.Parse(time.RFC3339, s)
 		if err != nil {
-			http.Error(w, "to must be RFC3339", 400)
+			http.Error(w, "Укажите время окончания (to) в формате RFC 3339.", 400)
 			return
 		}
 		now = t.UTC()
 	}
 	if from.After(now) || now.Sub(from) > 366*24*time.Hour {
-		http.Error(w, "select a time range no longer than 366 days", 400)
+		http.Error(w, "Выберите период не более 366 дней.", 400)
 		return
 	}
 	rows, err := a.db.Query(`SELECT timestamp,altitude,longitude,latitude,velocity FROM Measurment WHERE timestamp>=? AND timestamp<=? ORDER BY timestamp`, from, now)
 	if err != nil {
-		http.Error(w, "could not read measurements", 500)
+		http.Error(w, "Не удалось прочитать измерения.", 500)
 		return
 	}
 	defer rows.Close()
@@ -401,21 +401,21 @@ func (a *App) handleMeasurements(w http.ResponseWriter, r *http.Request) {
 		var ts time.Time
 		var al, lo, la, ve []byte
 		if err := rows.Scan(&ts, &al, &lo, &la, &ve); err != nil {
-			http.Error(w, "could not read measurements", 500)
+			http.Error(w, "Не удалось прочитать измерения.", 500)
 			return
 		}
 		values := make([]float64, 4)
 		for i, b := range [][]byte{al, lo, la, ve} {
 			values[i], err = a.unseal(b)
 			if err != nil {
-				http.Error(w, "could not decrypt stored data", 500)
+				http.Error(w, "Не удалось расшифровать сохранённые данные.", 500)
 				return
 			}
 		}
 		items = append(items, measurement{ts.UTC(), values[0], values[1], values[2], values[3]})
 	}
 	if err := rows.Err(); err != nil {
-		http.Error(w, "could not read measurements", 500)
+		http.Error(w, "Не удалось прочитать измерения.", 500)
 		return
 	}
 	writeJSON(w, 200, items)
@@ -424,7 +424,7 @@ func (a *App) handleMeasurements(w http.ResponseWriter, r *http.Request) {
 func (a *App) newSession(w http.ResponseWriter, id int64) {
 	token := make([]byte, 32)
 	if _, err := rand.Read(token); err != nil {
-		http.Error(w, "could not create session", 500)
+		http.Error(w, "Не удалось начать сеанс.", 500)
 		return
 	}
 	raw := base64.RawURLEncoding.EncodeToString(token)
@@ -471,7 +471,7 @@ func (a *App) userID(r *http.Request) (int64, bool) {
 func (a *App) requireAuth(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if _, ok := a.userID(r); !ok {
-			http.Error(w, "authentication required", 401)
+			http.Error(w, "Войдите в аккаунт.", 401)
 			return
 		}
 		next.ServeHTTP(w, r)
@@ -526,7 +526,7 @@ func pbkdf2(password, salt []byte, iterations, keyLen int) []byte {
 func method(w http.ResponseWriter, r *http.Request, want string) bool {
 	if r.Method != want {
 		w.Header().Set("Allow", want)
-		http.Error(w, "method not allowed", 405)
+		http.Error(w, "Метод запроса не поддерживается.", 405)
 		return false
 	}
 	return true
@@ -536,7 +536,7 @@ func decodeJSON(w http.ResponseWriter, r *http.Request, dst any) bool {
 	dec := json.NewDecoder(r.Body)
 	dec.DisallowUnknownFields()
 	if err := dec.Decode(dst); err != nil {
-		http.Error(w, "invalid JSON request", 400)
+		http.Error(w, "Некорректный запрос в формате JSON.", 400)
 		return false
 	}
 	return true

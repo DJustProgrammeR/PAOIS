@@ -6,8 +6,8 @@ CREATE TABLE IF NOT EXISTS User (
     PRIMARY KEY (id)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
 
--- Measurement values are AES-GCM ciphertexts, including their random nonce.
--- Timestamps remain queryable so the dashboard can filter by time range.
+-- Значения измерений зашифрованы с помощью AES-GCM и хранятся вместе со случайным одноразовым значением (nonce).
+-- Временные метки доступны для запросов, чтобы на панели можно было выбрать период.
 CREATE TABLE IF NOT EXISTS Measurment (
     timestamp TIMESTAMP NOT NULL PRIMARY KEY,
     altitude_raw VARBINARY(512),

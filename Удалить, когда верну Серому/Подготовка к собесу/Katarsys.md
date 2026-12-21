@@ -1,1 +1,0 @@
-- Dynalog не deprecated, кто его использует

@@ -1,9 +1,0 @@
-- [ ] hole-api - поискать whiteboard
-- [ ] metrics-controller
-- [ ] hbf-apiserver
-- [ ] механ деплоя HBF агентов Горобца
-- [ ] eBPF в теории
-- [ ] вспомнить про vmware и vmaas
-	- [ ] а так же про их отличия
-	- [ ] vmware
-- [ ] другие компоненты куда делал MR
