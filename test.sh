@@ -1,38 +1,38 @@
 #!/bin/bash
 # =============================================================================
-#  Used MacBook Pro (M4 Pro) condition check
-#  Read-only: this script changes nothing on the Mac.
+# Проверка состояния подержанного MacBook Pro (M4 Pro)
+# Только чтение. Скрипт ничего не меняет на Mac.
 #
-#  Usage:
-#     sudo bash mac_check.sh            # full check (recommended)
-#     sudo bash mac_check.sh --stress   # also run a 2-minute CPU stress test
+# Запуск
+#     sudo bash mac_check.sh            # Полная проверка (рекомендуется)
+#     sudo bash mac_check.sh --stress   # Дополнительно запустить нагрузочный тест процессора на 2 минуты
 #
-#  Run it while connected to the internet (needed for the MDM server check).
+# Для проверки сервера MDM запускайте скрипт при подключении к интернету.
 # =============================================================================
 
 STRESS=0
 [ "$1" = "--stress" ] && STRESS=1
 
 # =============================================================================
-#  DECLARED STATE - what the seller claims (from the listing screenshots).
-#  Edit these if the listing changes. Leave a value empty ("") to skip it.
+# Характеристики со слов продавца (по снимкам экрана из объявления).
+# Обновите их при изменении объявления. Чтобы пропустить проверку, оставьте значение пустым ("").
 # =============================================================================
 EXPECT_CHIP="M4 Pro"
 EXPECT_CPU_CORES="14"
 EXPECT_GPU_CORES="20"
 EXPECT_MEMORY_GB="24"
-EXPECT_SSD_GB="512"                     # Apple sells it as 512 GB; macOS shows ~500.28 GB
+EXPECT_SSD_GB="512"                     # Apple указывает 512 ГБ, а macOS показывает около 500,28 ГБ
 EXPECT_SSD_MODEL="APPLE SSD AP0512Z"
 EXPECT_SSD_SERIAL="0ba02c43c0241c2c"
-EXPECT_DISPLAY="3024 x 1964"            # 14-inch MacBook Pro panel
+EXPECT_DISPLAY="3024 x 1964"            # Экран 14-дюймового MacBook Pro
 EXPECT_BATTERY_SERIAL="F5DHJH000XG0000FWH"
 EXPECT_BATTERY_CYCLES="36"
-EXPECT_BATTERY_CYCLES_SLACK="15"        # allowed extra cycles since the screenshot was taken
+EXPECT_BATTERY_CYCLES_SLACK="15"        # Допустимое число дополнительных циклов с момента создания снимка экрана
 EXPECT_BATTERY_MAXCAP="100"
 EXPECT_BATTERY_CONDITION="Normal"
 EXPECT_SMART="Verified"
 
-# ---------- output helpers ----------
+# ---------- Вспомогательные функции вывода ----------
 if [ -t 1 ]; then
   R=$'\033[31m'; G=$'\033[32m'; Y=$'\033[33m'; B=$'\033[1m'; N=$'\033[0m'
 else
@@ -47,7 +47,7 @@ fail() { echo "  ${R}[FAIL]${N} $1"; FAILS=$((FAILS+1)); SUMMARY="${SUMMARY}${R}
 info() { echo "         $1"; }
 section() { echo; echo "${B}=== $1 ===${N}"; }
 
-# get "Key" from a system_profiler text block
+# Получить значение по ключу из вывода system_profiler
 get() { echo "$2" | grep -m1 "^ *$1:" | sed 's/^[^:]*: *//'; }
 
 if [ "$(uname)" != "Darwin" ]; then
@@ -90,12 +90,12 @@ echo "$MODEL_NAME" | grep -qi "MacBook Pro" && pass "Model is a MacBook Pro" || 
 CPU_N=$(echo "$CORES" | awk '{print $1}')
 GPU_N=$(echo "$GPU_CORES" | awk '{print $1}')
 MEM_N=$(echo "$MEM" | awk '{print $1}')
-# M4 Pro comes in two bins: 12 CPU / 16 GPU and 14 CPU / 20 GPU
+# Варианты M4 Pro по числу ядер ЦП и ГП — 12 и 16 или 14 и 20 соответственно
 if { [ "$CPU_N" = "14" ] && [ "$GPU_N" != "20" ]; } || { [ "$CPU_N" = "12" ] && [ "$GPU_N" != "16" ]; }; then
   warn "CPU/GPU core combination ($CPU_N/$GPU_N) doesn't match a standard M4 Pro config (12/16 or 14/20)"
 fi
 
-# Model number: first letter = how it was sold; suffix = market/region
+# Первая буква номера модели указывает способ продажи, суффикс — рынок или регион
 if [ -n "$MODEL_NUM" ]; then
   FIRST=$(echo "$MODEL_NUM" | cut -c1)
   case "$FIRST" in
@@ -283,7 +283,7 @@ TABLE=""
 row() { TABLE="${TABLE}$(printf '  %-18s %-22s %-22s %s' "$1" "$2" "$3" "$4")"$'\n'; }
 lc() { echo "$1" | tr '[:upper:]' '[:lower:]' | sed 's/^ *//;s/ *$//'; }
 
-# compare label expected actual why-it-matters
+# Аргументы compare — название, ожидаемое значение, фактическое значение и пояснение
 check_eq() {
   [ -z "$2" ] && return
   if [ "$(lc "$2")" = "$(lc "$3")" ]; then
@@ -304,7 +304,7 @@ check_eq "Battery serial" "$EXPECT_BATTERY_SERIAL" "$BATT_SERIAL" "Battery was r
 check_eq "Battery cond." "$EXPECT_BATTERY_CONDITION" "$COND" ""
 check_eq "SMART status" "$EXPECT_SMART" "$SMART" ""
 
-# SSD size: a "512 GB" drive shows as ~500 GB in macOS (about 97.7% of the label)
+# Объём SSD на 512 ГБ в macOS составляет около 500 ГБ (примерно 97,7 % от заявленного)
 if [ -n "$EXPECT_SSD_GB" ]; then
   ACT_GB=$(awk -v b="${SSD_BYTES:-0}" 'BEGIN{printf "%.2f", b/1e9}')
   if awk -v a="$ACT_GB" -v e="$EXPECT_SSD_GB" 'BEGIN{r=a/e; exit !(r>=0.95 && r<=1.01)}'; then
@@ -315,7 +315,7 @@ if [ -n "$EXPECT_SSD_GB" ]; then
   fi
 fi
 
-# Display
+# Экран
 if [ -n "$EXPECT_DISPLAY" ]; then
   if echo "$DISP" | grep -q "$EXPECT_DISPLAY"; then
     row "Display" "$EXPECT_DISPLAY" "$DISP" "${G}match${N}"
@@ -325,7 +325,7 @@ if [ -n "$EXPECT_DISPLAY" ]; then
   fi
 fi
 
-# Battery cycles can only go up. Lower than declared = different battery / different Mac.
+# Число циклов только растёт. Меньшее значение может указывать на замену аккумулятора или другой Mac.
 if [ -n "$EXPECT_BATTERY_CYCLES" ] && [ -n "$CYCLES" ]; then
   MAXC=$((EXPECT_BATTERY_CYCLES + EXPECT_BATTERY_CYCLES_SLACK))
   if [ "$CYCLES" -lt "$EXPECT_BATTERY_CYCLES" ]; then
@@ -339,7 +339,7 @@ if [ -n "$EXPECT_BATTERY_CYCLES" ] && [ -n "$CYCLES" ]; then
   fi
 fi
 
-# Max capacity may drop ~1% over a few weeks; more than that is a divergence
+# Максимальная ёмкость может снизиться примерно на 1 % за несколько недель. Большее снижение считаем отклонением.
 if [ -n "$EXPECT_BATTERY_MAXCAP" ] && [ -n "$MAXCAP" ]; then
   if [ "$MAXCAP" -ge $((EXPECT_BATTERY_MAXCAP - 1)) ]; then
     row "Battery max cap." "${EXPECT_BATTERY_MAXCAP}%" "${MAXCAP}%" "${G}match${N}"
