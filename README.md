@@ -50,7 +50,7 @@ docker compose up --build -d
 
 ```sh
 go mod download
-go run .
+go run ./cmd
 ```
 
 Используйте строку подключения вида `DATABASE_DSN=user:password@tcp(127.0.0.1:3306)/iss?parseTime=true`. По умолчанию приложение слушает адрес `:8080`. Для локальной разработки задайте `COOKIE_SECURE=false` и откройте `http://localhost:8080`.

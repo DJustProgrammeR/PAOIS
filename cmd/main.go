@@ -1,20 +1,17 @@
 package main
 
 import (
-	"PAOIS/integrations"
 	"log"
-	"net/http"
 	"os"
+	"strings"
 	"time"
+
+	"PAOIS/internal/app"
 )
 
-type Config struct {
-	Addr, DatabaseDSN, EncryptionKey, SessionKey, APIURL string
-	CollectEvery, RequestTimeout                         time.Duration
-}
-
 func main() {
-	cfg := Config{
+	cfg := app.Config{
+		SecureCookies:  strings.EqualFold(os.Getenv("COOKIE_SECURE"), "true") || strings.EqualFold(os.Getenv("APP_ENV"), "production"),
 		Addr:           env("APP_ADDR", ":8080"),
 		DatabaseDSN:    env("DATABASE_DSN", "iss:iss-change-me@tcp(mysql:3306)/iss?parseTime=true&charset=utf8mb4&collation=utf8mb4_unicode_ci"),
 		EncryptionKey:  os.Getenv("DATA_ENCRYPTION_KEY"),
@@ -27,31 +24,9 @@ func main() {
 		log.Fatal("DATA_ENCRYPTION_KEY and SESSION_KEY must each contain at least 32 characters")
 	}
 
-	repo, err := integrations.OpenRepository(cfg.DatabaseDSN, cfg.EncryptionKey)
-	if err != nil {
+	if err := app.Run(cfg); err != nil {
 		log.Fatal(err)
 	}
-	defer repo.Close()
-
-	app := &App{
-		repo:       repo,
-		sessionKey: []byte(cfg.SessionKey),
-		sessions:   make(map[string]session),
-	}
-	client := &integrations.ISSClient{
-		URL:  cfg.APIURL,
-		HTTP: &http.Client{Timeout: cfg.RequestTimeout},
-	}
-	go app.collectLoop(client, cfg.CollectEvery)
-
-	server := &http.Server{
-		Addr:              cfg.Addr,
-		Handler:           app.routes(),
-		ReadHeaderTimeout: 5 * time.Second,
-		IdleTimeout:       60 * time.Second,
-	}
-	log.Printf("ISS dashboard listening on %s", cfg.Addr)
-	log.Fatal(server.ListenAndServe())
 }
 
 func env(key, fallback string) string {
