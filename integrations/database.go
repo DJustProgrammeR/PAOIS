@@ -3,9 +3,10 @@ package integrations
 import (
 	"database/sql"
 	"fmt"
-	_ "github.com/go-sql-driver/mysql"
 	"log"
 	"time"
+
+	_ "github.com/go-sql-driver/mysql"
 )
 
 func OpenRepository(dsn string) (*Repository, error) {
@@ -13,35 +14,46 @@ func OpenRepository(dsn string) (*Repository, error) {
 	if err != nil {
 		return nil, err
 	}
+
 	if err := migrate(db); err != nil {
 		db.Close()
+
 		return nil, err
 	}
+
 	return &Repository{db: db}, nil
 }
 
 func (r *Repository) Close() error { return r.db.Close() }
 
 func openDatabase(dsn string) (*sql.DB, error) {
-	var db *sql.DB
-	var err error
+	var (
+		db  *sql.DB
+		err error
+	)
+
 	for i := 0; i < 30; i++ {
 		db, err = sql.Open("mysql", dsn)
 		if err == nil {
 			err = db.Ping()
 		}
+
 		if err == nil {
 			db.SetMaxOpenConns(12)
 			db.SetMaxIdleConns(4)
 			db.SetConnMaxLifetime(5 * time.Minute)
+
 			return db, nil
 		}
+
 		if db != nil {
 			_ = db.Close()
 		}
+
 		log.Printf("database not ready (%d/30): %v", i+1, err)
 		time.Sleep(time.Second)
 	}
+
 	return nil, fmt.Errorf("connect to MySQL: %w", err)
 }
 
@@ -54,6 +66,7 @@ func migrate(db *sql.DB) error {
 	if err != nil {
 		return err
 	}
+
 	_, err = db.Exec(`CREATE TABLE IF NOT EXISTS Measurment (
 		timestamp TIMESTAMP NOT NULL PRIMARY KEY,
 		altitude_raw VARBINARY(512), altitude VARBINARY(512),
@@ -61,5 +74,6 @@ func migrate(db *sql.DB) error {
 		latitude_raw VARBINARY(512), latitude VARBINARY(512),
 		velocity_raw VARBINARY(512), velocity VARBINARY(512)
 	) ENGINE=InnoDB`)
+
 	return err
 }

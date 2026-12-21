@@ -1,12 +1,11 @@
 package main
 
 import (
+	"PAOIS/internal/app"
 	"log"
 	"os"
 	"strings"
 	"time"
-
-	"PAOIS/internal/app"
 )
 
 func main() {
@@ -33,6 +32,7 @@ func env(key, fallback string) string {
 	if v := os.Getenv(key); v != "" {
 		return v
 	}
+
 	return fallback
 }
 
@@ -41,5 +41,6 @@ func durationEnv(key string, fallback time.Duration) time.Duration {
 	if err != nil || v < time.Second {
 		return fallback
 	}
+
 	return v
 }

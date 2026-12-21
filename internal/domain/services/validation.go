@@ -1,12 +1,11 @@
 package services
 
 import (
+	"PAOIS/internal/domain/models"
 	"errors"
 	"fmt"
 	"math"
 	"time"
-
-	"PAOIS/internal/domain/models"
 )
 
 var ErrInvalidResponse = errors.New("ISS API response contained an invalid timestamp")
@@ -20,6 +19,7 @@ func (v Validator) Validate(raw models.RawMeasurement) (models.ValidatedMeasurem
 	if raw.Timestamp <= 0 {
 		return models.ValidatedMeasurement{}, ErrInvalidResponse
 	}
+
 	fields := [models.FieldCount]struct {
 		name     string
 		raw      *float64
@@ -30,6 +30,7 @@ func (v Validator) Validate(raw models.RawMeasurement) (models.ValidatedMeasurem
 		models.Latitude:  {"latitude", raw.Latitude, -90, 90},
 		models.Velocity:  {"velocity", raw.Velocity, 0, 50000},
 	}
+
 	result := models.ValidatedMeasurement{Timestamp: time.Unix(raw.Timestamp, 0).UTC()}
 	for index, field := range fields {
 		reading := &result.Fields[index]
@@ -38,15 +39,18 @@ func (v Validator) Validate(raw models.RawMeasurement) (models.ValidatedMeasurem
 			if err != nil {
 				return models.ValidatedMeasurement{}, fmt.Errorf("missing %s: %w", field.name, err)
 			}
+
 			reading.Value = value
 			reading.Estimated = true
 		} else {
 			reading.Value = *field.raw
 		}
+
 		if !finite(reading.Value) || reading.Value < field.min || reading.Value > field.max {
 			return models.ValidatedMeasurement{}, fmt.Errorf("ISS API: %s out of range", field.name)
 		}
 	}
+
 	return result, nil
 }
 

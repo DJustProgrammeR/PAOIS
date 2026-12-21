@@ -1,0 +1,43 @@
+version: "2"
+
+formatters:
+  enable:
+    # Enforces standard Go tabs for indentation, uniform spacing, and cleaner empty lines
+    - gofumpt
+    # Organizes imports with clean blank-line separation
+    - goimports
+
+  settings:
+    gofumpt:
+      # Set to true if you also want stricter rules on octal literals and simplified code
+      extra-rules: false
+
+linters:
+  default: none
+  enable:
+    # Removes unnecessary blank lines at the start and end of functions, if, for, etc.
+    - whitespace
+    # Enforces balanced blank lines around blocks, returns, and variable assignments
+    - wsl_v5
+    # Ensures an empty line separates embedded struct fields from regular fields
+    - embeddedstructfieldcheck
+
+  settings:
+    whitespace:
+      # Disallow empty lines at the start/end of multi-line function signatures
+      multi-func: true
+      multi-if: false
+
+    wsl_v5:
+      # Allows cuddling at the start of a block (e.g., declaring a var right inside an if)
+      allow-first-in-block: true
+      # Allows up to 2 lines in an if/for block without forcing an empty line before it
+      branch-max-lines: 2
+      # Keeps the default balanced ruleset (no forced blank lines after every decl/defer)
+      default: default
+      enable:
+        - after-block   # Adds a blank line AFTER if, for, switch, select blocks
+        - after-decl    # Adds a blank line AFTER var/const declarations
+        - after-defer   # Adds a blank line AFTER defer statements
+        - after-expr    # Adds a blank line AFTER standalone function calls
+        - after-go      # Adds a blank line AFTER go routines

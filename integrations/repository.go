@@ -1,11 +1,10 @@
 package integrations
 
 import (
+	"PAOIS/internal/domain/models"
 	"database/sql"
 	"errors"
 	"time"
-
-	"PAOIS/internal/domain/models"
 )
 
 type Repository struct{ db *sql.DB }
@@ -17,22 +16,27 @@ func (r *Repository) CreateUser(user models.User) (int64, error) {
 	if err != nil {
 		return 0, err
 	}
+
 	id, err := res.LastInsertId()
 	if err != nil {
 		return 0, ErrUserID
 	}
+
 	return id, nil
 }
 
 func (r *Repository) Credentials(name string) (models.User, error) {
 	user := models.User{Name: name}
 	err := r.db.QueryRow("SELECT id,password FROM User WHERE name=?", name).Scan(&user.ID, &user.PasswordHash)
+
 	return user, err
 }
 
 func (r *Repository) Username(id int64) (string, error) {
 	var name string
+
 	err := r.db.QueryRow("SELECT name FROM User WHERE id=?", id).Scan(&name)
+
 	return name, err
 }
 
@@ -42,16 +46,20 @@ func (r *Repository) Measurements(from, to time.Time) ([]models.EncryptedMeasure
 		return nil, err
 	}
 	defer rows.Close()
+
 	items := make([]models.EncryptedMeasurement, 0)
 
 	for rows.Next() {
 		var item models.EncryptedMeasurement
+
 		v := &item.Values
 		if err := rows.Scan(&item.Timestamp, &v[models.Altitude], &v[models.Longitude], &v[models.Latitude], &v[models.Velocity]); err != nil {
 			return nil, err
 		}
+
 		items = append(items, item)
 	}
+
 	return items, rows.Err()
 }
 
@@ -71,6 +79,7 @@ func (r *Repository) SaveMeasurement(item models.EncryptedMeasurement) error {
 		raw[models.Longitude], v[models.Longitude],
 		raw[models.Latitude], v[models.Latitude],
 		raw[models.Velocity], v[models.Velocity])
+
 	return err
 }
 
@@ -79,18 +88,24 @@ func (r *Repository) RecentValues(field models.Field, limit int) ([][]byte, erro
 	if column == "" {
 		return nil, errors.New("unknown measurement field")
 	}
+
 	rows, err := r.db.Query("SELECT "+column+" FROM Measurment WHERE "+column+" IS NOT NULL ORDER BY timestamp DESC LIMIT ?", limit)
 	if err != nil {
 		return nil, err
 	}
 	defer rows.Close()
+
 	var values [][]byte
+
 	for rows.Next() {
 		var value []byte
+
 		if err := rows.Scan(&value); err != nil {
 			return nil, err
 		}
+
 		values = append(values, value)
 	}
+
 	return values, rows.Err()
 }
