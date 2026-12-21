@@ -8,6 +8,10 @@ import (
 	"net/http"
 )
 
+var (
+	ErrInvalidResponse = errors.New("ISS API response contained an invalid timestamp")
+)
+
 type ISSClient struct {
 	URL  string
 	HTTP *http.Client
@@ -36,7 +40,7 @@ func (c *ISSClient) Fetch() (RawMeasurement, error) {
 		return raw, err
 	}
 	if raw.Timestamp <= 0 {
-		return raw, errors.New("ISS API response contained an invalid timestamp")
+		return raw, fmt.Errorf("%w: %s", resp.Body, ErrInvalidResponse)
 	}
 
 	return raw, nil

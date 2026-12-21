@@ -1,54 +1,56 @@
-# ISS Flight Metrics
+# Параметры полёта МКС
 
-A small Go service that collects ISS telemetry from Where The ISS At, stores it in MySQL, and serves an authenticated dashboard with configurable time-range charts.
+Небольшой сервис на Go получает телеметрию Международной космической станции (МКС) из API Where The ISS At и сохраняет её в MySQL. После входа в аккаунт можно просматривать графики за выбранный период на панели телеметрии.
 
-## Run with Docker Compose
+## Запуск с помощью Docker Compose
 
-1. Copy `.env.example` to `.env`.
-2. Set strong, unique values for `MYSQL_PASSWORD`, `MYSQL_ROOT_PASSWORD`, `DATA_ENCRYPTION_KEY`, and `SESSION_KEY`. The encryption and session keys must each be at least 32 characters. Keep `.env` private and back up the encryption key separately; encrypted measurements cannot be read without it.
-3. Set `DOMAIN` to `localhost` for local use, or to a public DNS name pointing at this server for public HTTPS.
-4. Start the services:
+1. Скопируйте `.env.example` в `.env`.
+2. Задайте надёжные и уникальные значения для `MYSQL_PASSWORD`, `MYSQL_ROOT_PASSWORD`, `DATA_ENCRYPTION_KEY` и `SESSION_KEY`. Ключ шифрования и ключ подписи сеансов должны содержать не менее 32 символов каждый. Ограничьте доступ к файлу `.env` и отдельно сохраните резервную копию ключа шифрования. Без него прочитать зашифрованные измерения невозможно.
+3. Для локального запуска задайте переменной `DOMAIN` значение `localhost`. Для доступа из интернета по HTTPS укажите публичное доменное имя, которое указывает на этот сервер.
+4. Запустите сервисы командой
 
 ```sh
 docker compose up --build -d
 ```
 
-Open [https://localhost](https://localhost). For local use, Caddy creates a local certificate authority; trust Caddy's local root certificate in your browser/operating system to remove the browser warning. A public domain gets an automatically managed public HTTPS certificate when DNS and ports 80/443 are configured.
+При локальном запуске откройте [https://localhost](https://localhost). Caddy создаст локальный центр сертификации. Чтобы убрать предупреждение браузера, добавьте локальный корневой сертификат Caddy в список доверенных сертификатов браузера или операционной системы. Для публичного домена Caddy автоматически получит и будет обновлять сертификат HTTPS, если настроена DNS-запись и доступны порты 80 и 443.
 
-The MySQL port is not published to the host. The Go service connects on the private Compose network with the configured application database account. The database volume is persistent.
+Порт MySQL не публикуется на хосте. Сервис на Go подключается к базе данных через внутреннюю сеть Compose под учётной записью приложения. Данные хранятся в постоянном томе Docker.
 
-## Configuration
+## Настройка
 
-| Variable | Default | Purpose |
+| Переменная | Значение по умолчанию | Назначение |
 | --- | --- | --- |
-| `DOMAIN` | `localhost` | Caddy site name |
-| `MYSQL_PASSWORD` | required | MySQL application account password |
-| `MYSQL_ROOT_PASSWORD` | required | MySQL root password |
-| `DATA_ENCRYPTION_KEY` | required | Key material for AES-256-GCM measurement encryption |
-| `SESSION_KEY` | required | HMAC key for signed session cookies |
-| `COLLECT_INTERVAL` | `2s` | Background collection interval; keep at least one second to respect the upstream rate limit |
-| `ISS_API_URL` | upstream ISS endpoint | Override the telemetry endpoint |
+| `DOMAIN` | `localhost` | Доменное имя сайта в Caddy |
+| `MYSQL_PASSWORD` | Обязательно | Пароль учётной записи приложения в MySQL |
+| `MYSQL_ROOT_PASSWORD` | Обязательно | Пароль пользователя root в MySQL |
+| `DATA_ENCRYPTION_KEY` | Обязательно | Исходные данные для формирования ключа шифрования измерений по алгоритму AES-256-GCM |
+| `SESSION_KEY` | Обязательно | Ключ HMAC для подписи файлов cookie сеанса |
+| `COLLECT_INTERVAL` | `2s` | Интервал фонового сбора данных. Укажите не менее одной секунды, чтобы соблюдать ограничение на частоту запросов к API |
+| `ISS_API_URL` | Стандартный адрес API Where The ISS At | Позволяет указать другой адрес для получения телеметрии |
 
-The app reads the corresponding database and key settings from its environment. Sessions are HTTP-only, SameSite strict, signed, and expire after 24 hours. Passwords use PBKDF2-HMAC-SHA256 with a per-user random salt.
+Приложение считывает параметры подключения к базе данных и ключи из переменных окружения. Файлы cookie сеанса подписаны, имеют атрибуты `HttpOnly` и `SameSite=Strict` и действуют 24 часа. Для хеширования паролей используется PBKDF2-HMAC-SHA256. Для каждого пользователя генерируется отдельная случайная соль.
 
-## Data and API
+## Данные и API
 
-- `GET /api/measurements?from=<RFC3339>&to=<RFC3339>` returns measurements for an authenticated session. The default range is the last 24 hours; requests can span up to 366 days.
-- `GET /api/me` returns the signed-in account name.
-- `POST /api/register` and `POST /api/login` accept JSON: `{"name":"...","password":"..."}`.
-- `POST /api/logout` ends the current session.
+- `GET /api/measurements?from=<RFC3339>&to=<RFC3339>` возвращает измерения за выбранный период. Требуется вход в аккаунт. По умолчанию запрос охватывает последние 24 часа, максимальный период — 366 дней.
+- `GET /api/me` возвращает имя текущего пользователя.
+- `POST /api/register` и `POST /api/login` принимают данные в формате JSON вида `{"name":"...","password":"..."}`.
+- `POST /api/logout` завершает текущий сеанс.
 
-Measurement values (both raw and processed) are encrypted individually with AES-GCM before they reach MySQL. Timestamp values remain unencrypted for time-range indexing. When the upstream response omits a measurement, the collector estimates that field from the latest 20 stored processed values and stores a null raw value alongside the encrypted estimate. The API timestamp and a plausible-value check are required for a record to be accepted.
+Перед записью в MySQL приложение отдельно шифрует каждое исходное и обработанное значение с помощью AES-GCM. Временные метки остаются незашифрованными, чтобы при выборке за указанный период можно было использовать индекс.
 
-The schema is in `migrations/001_initial.sql`; the app also creates these tables on startup for convenience.
+Если в ответе внешнего API отсутствует значение одного из параметров, сервис вычисляет среднее по последним 20 сохранённым обработанным значениям этого параметра. В поле исходного значения записывается `NULL`, а в поле обработанного — зашифрованное среднее. Сервис принимает запись, только если API передал корректную временную метку и все значения находятся в допустимых пределах.
 
-## Local Go development
+Схема базы данных описана в `migrations/001_initial.sql`. При запуске приложение также автоматически создаёт недостающие таблицы.
 
-Install Go 1.23 or later and MySQL 8.4. Create a database and application account, apply the migration, then export `DATABASE_DSN`, `DATA_ENCRYPTION_KEY`, and `SESSION_KEY` before running:
+## Локальная разработка на Go
+
+Установите Go версии 1.23 или новее и MySQL 8.4. Создайте базу данных и учётную запись приложения, затем выполните миграцию. Задайте переменные окружения `DATABASE_DSN`, `DATA_ENCRYPTION_KEY` и `SESSION_KEY` и выполните команды
 
 ```sh
 go mod download
 go run .
 ```
 
-Use `DATABASE_DSN=user:password@tcp(127.0.0.1:3306)/iss?parseTime=true`. The default app address is `:8080`; for local development set `COOKIE_SECURE=false` and visit `http://localhost:8080`.
+Используйте строку подключения вида `DATABASE_DSN=user:password@tcp(127.0.0.1:3306)/iss?parseTime=true`. По умолчанию приложение слушает адрес `:8080`. Для локальной разработки задайте `COOKIE_SECURE=false` и откройте `http://localhost:8080`.
